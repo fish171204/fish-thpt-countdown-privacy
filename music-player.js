@@ -153,7 +153,7 @@
 
   function setMusicButtonIcon(muted, showPlayIcon) {
     var state = showPlayIcon ? 'play' : (muted ? 'off' : 'on');
-    var label = { play: 'Phát nhạc', off: 'Bật tiếng', on: 'Tắt tiếng' }[state];
+    var label = { play: 'Phát', off: 'Bật tiếng', on: 'Tắt tiếng' }[state];
     els.toggle.innerHTML = ICONS[state];
     els.toggle.setAttribute('aria-label', label + ' nhạc nền');
     els.toggle.title = label;
