@@ -21,6 +21,8 @@
   // Bài hiện tại đã thật sự phát chưa. YouTube có thể báo ENDED hai lần khi bài
   // có mốc kết thúc; lần thừa đến trước khi bài mới kịp phát nên phải bỏ qua.
   var started = false;
+  // true = trình duyệt chưa cho phát tiếng: bài đang nằm chờ, chưa chạy.
+  var waiting = false;
 
   var els = {};
 
@@ -110,7 +112,7 @@
       style: 'position:fixed;bottom:20px;right:20px;z-index:9999;display:flex;align-items:center;gap:12px;background:var(--glass);border:1px solid var(--border);border-radius:16px;padding:8px 14px 8px 8px;box-shadow:0 8px 24px rgba(0,0,0,0.35);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);max-width:290px;',
     }, [els.pick, els.toggle]);
 
-    els.hint = el('div', { id: 'music-hint', text: '🔊 Chạm bất kỳ đâu để bật nhạc', 'aria-live': 'polite' });
+    els.hint = el('div', { id: 'music-hint', text: '🔊 Chạm bất kỳ đâu để phát nhạc', 'aria-live': 'polite' });
     els.list = el('div', { id: 'music-list', role: 'menu', 'aria-label': 'Danh sách nhạc' });
     TRACKS.forEach(function (t, i) {
       var btn = el('button', { type: 'button', role: 'menuitem', 'data-i': String(i) }, [
@@ -184,6 +186,7 @@
   // Người dùng chủ động chọn bài thì bật tiếng luôn (đã có tương tác nên trình duyệt cho phép).
   function selectTrack(index) {
     setListOpen(false);
+    waiting = false;
     playTrack(index);
     if (ytPlayer && ytPlayer.unMute) {
       ytPlayer.unMute();
@@ -199,10 +202,7 @@
 
     if (!playing) {
       // Luôn ưu tiên phát lại trước, bất kể trạng thái mute trước đó.
-      ytPlayer.unMute();
-      ytPlayer.setVolume(100);
-      ytPlayer.playVideo();
-      musicMuted = false;
+      startPlayback();
       setMusicButtonIcon(false, false);
       return;
     }
@@ -216,28 +216,36 @@
     setMusicButtonIcon(musicMuted, false);
   }
 
-  // Trình duyệt chỉ cho autoplay khi bị mute: phát muted trước, rồi tự bật tiếng
-  // ở lần tương tác đầu tiên của người dùng trên trang.
-  // Mở trang là phát có tiếng luôn. Nếu trình duyệt chặn (người xem chưa chạm
-  // vào trang) thì phát tắt tiếng, hiện gợi ý, và bật tiếng ở lần chạm đầu tiên.
-  function startWithSound(e) {
-    var player = e.target;
+  // Mở trang thì phát có tiếng luôn nếu trình duyệt cho phép. Nếu bị chặn thì
+  // KHÔNG chạy nhạc câm: bài nằm chờ ở đầu đoạn, chạm vào trang mới bắt đầu.
+  function startPlayback() {
+    if (!ytPlayer || !ytPlayer.playVideo) return;
+    waiting = false;
     musicMuted = false;
-    player.unMute();
-    player.setVolume(100);
-    player.playVideo();
+    els.hint.classList.remove('show');
+    ytPlayer.unMute();
+    ytPlayer.setVolume(100);
+    ytPlayer.playVideo();
+  }
+
+  function waitForGesture() {
+    if (waiting || !ytPlayer) return;
+    var t = TRACKS[current];
+    var request = { videoId: t.id, startSeconds: t.start };
+    if (t.end) request.endSeconds = t.end;
+    waiting = true;
+    started = false;
+    ytPlayer.cueVideoById(request); // nạp sẵn nhưng chưa phát
+    setMusicButtonIcon(true, true);
+    els.hint.classList.add('show');
+  }
+
+  // Sau 2,5 giây vẫn chưa phát được thì coi như bị chặn.
+  function checkStarted() {
     setTimeout(function () {
-      if (musicMuted) return;
-      var state = player.getPlayerState();
-      if (state === YT.PlayerState.PLAYING || state === YT.PlayerState.BUFFERING) {
-        setMusicButtonIcon(false, false);
-        return;
-      }
-      musicMuted = true;
-      player.mute();
-      player.playVideo();
-      setMusicButtonIcon(true, false);
-      els.hint.classList.add('show');
+      if (waiting || started) return;
+      var state = ytPlayer.getPlayerState();
+      if (state !== YT.PlayerState.PLAYING && state !== YT.PlayerState.BUFFERING) waitForGesture();
     }, 2500);
   }
 
@@ -248,7 +256,11 @@
       videoId: TRACKS[current].id,
       playerVars: vars,
       events: {
-        onReady: startWithSound,
+        onReady: function () {
+          startPlayback();
+          checkStarted();
+        },
+        onAutoplayBlocked: waitForGesture,
         // Video không cho nhúng / bị xoá / lỗi mạng: bỏ qua, chuyển sang bài kế
         // thay vì để thẻ nhạc im lặng mà vẫn hiện biểu tượng đang phát.
         onError: function () {
@@ -263,7 +275,7 @@
             started = true;
           }
           if (e.data === YT.PlayerState.CUED) {
-            ytPlayer.playVideo(); // trình duyệt chưa tự phát bài vừa nạp
+            if (!waiting) ytPlayer.playVideo(); // trình duyệt chưa tự phát bài vừa nạp
           } else if (e.data === YT.PlayerState.ENDED) {
             // hết bài thì sang bài kế, hết danh sách thì quay lại đầu
             if (started) playTrack(current + 1);
@@ -279,28 +291,25 @@
     });
   };
 
-  function unmuteOnFirstInteraction(e) {
-    // Chạm vào thẻ/danh sách nhạc thì để chính chúng xử lý, chờ lần chạm sau.
+  // Chạm/bấm phím bất kỳ đâu khi nhạc đang chờ thì phát. Không gỡ listener sớm:
+  // người xem có thể chạm trước cả khi trình phát kịp sẵn sàng.
+  function onUserGesture(e) {
+    if (!waiting) return;
+    // Thẻ và danh sách nhạc tự xử lý thao tác của chúng.
     if (e && e.target && e.target.closest && e.target.closest('#music-player-card, #music-list')) return;
-    if (ytPlayer && musicMuted && ytPlayer.unMute) {
-      ytPlayer.unMute();
-      ytPlayer.setVolume(100);
-      musicMuted = false;
-      setMusicButtonIcon(false, false);
-    }
-    if (ytPlayer) {
-      document.removeEventListener('click', unmuteOnFirstInteraction);
-      document.removeEventListener('touchstart', unmuteOnFirstInteraction);
-      document.removeEventListener('keydown', unmuteOnFirstInteraction);
-    }
+    startPlayback();
+    setTimeout(function () {
+      if (!started) { waiting = false; waitForGesture(); } // vẫn bị chặn: chờ lần chạm sau
+    }, 4000);
   }
 
   function init() {
     injectStyle();
     buildUi();
-    document.addEventListener('click', unmuteOnFirstInteraction);
-    document.addEventListener('touchstart', unmuteOnFirstInteraction);
-    document.addEventListener('keydown', unmuteOnFirstInteraction);
+    // touchend/click/keydown là các thao tác trình duyệt tính là "người dùng cho phép".
+    document.addEventListener('click', onUserGesture);
+    document.addEventListener('touchend', onUserGesture);
+    document.addEventListener('keydown', onUserGesture);
     var s = document.createElement('script');
     s.src = 'https://www.youtube.com/iframe_api';
     document.head.appendChild(s);
