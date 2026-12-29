@@ -7,8 +7,8 @@
   'use strict';
 
   var TRACKS = [
-    { id: '9EwqXZtviTM', title: 'Nụ Cười 18 20', artist: 'Doãn Hiếu', start: 17 },
     { id: 'UmcZNkYjY4s', title: 'Chẳng còn những ngày ấy', artist: 'Vinz', start: 16, end: 311 }, // 0:16 – 5:11
+    { id: '9EwqXZtviTM', title: 'Nụ Cười 18 20', artist: 'Doãn Hiếu', start: 17 },
     { id: '6Lrb6Yf21m8', title: 'A Little Dream of Me', artist: 'Công Dương ft. Thảo Tâm', start: 0 },
     { id: 'J3IRYx3PzzM', title: 'Cảm Ơn Người Đã Thức Cùng Tôi', artist: 'Phùng Khánh Linh', start: 5 },
     { id: 'tRjhhCEdd6s', title: 'Mình Cùng Nhau Đóng Băng', artist: 'Thùy Chi', start: 0 },
@@ -209,15 +209,11 @@
   // Trình duyệt chỉ cho autoplay khi bị mute: phát muted trước, rồi tự bật tiếng
   // ở lần tương tác đầu tiên của người dùng trên trang.
   window.onYouTubeIframeAPIReady = function () {
+    var vars = { autoplay: 1, mute: 1, controls: 0, playsinline: 1, start: TRACKS[current].start };
+    if (TRACKS[current].end) vars.end = TRACKS[current].end;
     ytPlayer = new YT.Player('yt-audio-player', {
       videoId: TRACKS[current].id,
-      playerVars: {
-        autoplay: 1,
-        mute: 1,
-        controls: 0,
-        start: TRACKS[current].start,
-        playsinline: 1,
-      },
+      playerVars: vars,
       events: {
         onReady: function (e) { e.target.playVideo(); },
         // Video không cho nhúng / bị xoá / lỗi mạng: bỏ qua, chuyển sang bài kế
