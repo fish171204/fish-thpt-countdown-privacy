@@ -8,16 +8,19 @@
 
   var TRACKS = [
     { id: 'UmcZNkYjY4s', title: 'Chẳng còn những ngày ấy', artist: 'Vinz', start: 16, end: 311 }, // 0:16 – 5:11
-    { id: '9EwqXZtviTM', title: 'Nụ Cười 18 20', artist: 'Doãn Hiếu', start: 17 },
     { id: '6Lrb6Yf21m8', title: 'A Little Dream of Me', artist: 'Công Dương ft. Thảo Tâm', start: 0 },
     { id: 'J3IRYx3PzzM', title: 'Cảm Ơn Người Đã Thức Cùng Tôi', artist: 'Phùng Khánh Linh', start: 5 },
     { id: 'tRjhhCEdd6s', title: 'Mình Cùng Nhau Đóng Băng', artist: 'Thùy Chi', start: 0 },
+    { id: '9EwqXZtviTM', title: 'Nụ Cười 18 20', artist: 'Doãn Hiếu', start: 17 },
   ];
 
   var ytPlayer = null;
   var current = 0;
   var musicMuted = true;
   var errorStreak = 0;
+  // Bài hiện tại đã thật sự phát chưa. YouTube có thể báo ENDED hai lần khi bài
+  // có mốc kết thúc; lần thừa đến trước khi bài mới kịp phát nên phải bỏ qua.
+  var started = false;
 
   var els = {};
 
@@ -162,6 +165,7 @@
 
   function playTrack(index) {
     current = (index + TRACKS.length) % TRACKS.length;
+    started = false;
     renderCurrent();
     if (!ytPlayer || !ytPlayer.loadVideoById) return;
     var t = TRACKS[current];
@@ -225,11 +229,16 @@
         },
         onStateChange: function (e) {
           els.disc.classList.toggle('spinning', e.data === YT.PlayerState.PLAYING);
-          if (e.data === YT.PlayerState.PLAYING) errorStreak = 0;
+          if (e.data === YT.PlayerState.PLAYING) {
+            errorStreak = 0;
+            started = true;
+          }
           if (e.data === YT.PlayerState.CUED) {
             ytPlayer.playVideo(); // trình duyệt chưa tự phát bài vừa nạp
           } else if (e.data === YT.PlayerState.ENDED) {
-            playTrack(current + 1); // hết bài thì sang bài kế, hết danh sách thì quay lại đầu
+            // hết bài thì sang bài kế, hết danh sách thì quay lại đầu
+            if (started) playTrack(current + 1);
+            else ytPlayer.playVideo();
           } else if (e.data === YT.PlayerState.PAUSED) {
             // Bị tạm dừng ngoài ý muốn (khoá máy, đổi tab...): hiện nút "phát lại".
             setMusicButtonIcon(true, true);
