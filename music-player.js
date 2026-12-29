@@ -52,6 +52,8 @@
       '#music-pick:focus-visible,#music-toggle-btn:focus-visible{outline:2px solid var(--accent,#9b8cff);outline-offset:3px;border-radius:12px}',
       '#music-chevron{flex-shrink:0;font-size:15px;line-height:1;color:var(--muted);transition:transform .2s}',
       '#music-player-card.open #music-chevron{transform:rotate(180deg)}',
+      '#music-hint{position:fixed;right:20px;bottom:84px;z-index:9997;padding:8px 12px;border-radius:12px;background:var(--accent2);color:#fff;font-size:12px;font-weight:600;pointer-events:none;opacity:0;transform:translateY(6px);transition:opacity .25s,transform .25s}',
+      '#music-hint.show{opacity:1;transform:none}',
       '#music-list{position:fixed;right:20px;bottom:84px;z-index:9998;width:280px;max-width:calc(100vw - 40px);max-height:min(60vh,340px);overflow:auto;padding:6px;border-radius:16px;background:var(--glass);border:1px solid var(--border);box-shadow:0 8px 24px rgba(0,0,0,.35);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);opacity:0;transform:translateY(8px) scale(.98);pointer-events:none;transition:opacity .18s,transform .18s}',
       '#music-list.open{opacity:1;transform:none;pointer-events:auto}',
       '#music-list button{display:flex;align-items:center;gap:10px;width:100%;padding:9px 10px;border:none;border-radius:12px;background:transparent;color:var(--text);font:inherit;text-align:left;cursor:pointer}',
@@ -108,6 +110,7 @@
       style: 'position:fixed;bottom:20px;right:20px;z-index:9999;display:flex;align-items:center;gap:12px;background:var(--glass);border:1px solid var(--border);border-radius:16px;padding:8px 14px 8px 8px;box-shadow:0 8px 24px rgba(0,0,0,0.35);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);max-width:290px;',
     }, [els.pick, els.toggle]);
 
+    els.hint = el('div', { id: 'music-hint', text: '🔊 Chạm bất kỳ đâu để bật nhạc', 'aria-live': 'polite' });
     els.list = el('div', { id: 'music-list', role: 'menu', 'aria-label': 'Danh sách nhạc' });
     TRACKS.forEach(function (t, i) {
       var btn = el('button', { type: 'button', role: 'menuitem', 'data-i': String(i) }, [
@@ -123,6 +126,7 @@
 
     document.body.appendChild(holder);
     document.body.appendChild(els.list);
+    document.body.appendChild(els.hint);
     document.body.appendChild(els.card);
 
     els.pick.addEventListener('click', function (e) {
@@ -140,6 +144,7 @@
   }
 
   function setListOpen(open) {
+    if (open) els.hint.classList.remove('show');
     els.list.classList.toggle('open', open);
     els.card.classList.toggle('open', open);
     els.pick.setAttribute('aria-expanded', open ? 'true' : 'false');
@@ -157,6 +162,7 @@
 
   function setMusicButtonIcon(muted, showPlayIcon) {
     var state = showPlayIcon ? 'play' : (muted ? 'off' : 'on');
+    if (state === 'on') els.hint.classList.remove('show');
     var label = { play: 'Phát', off: 'Bật tiếng', on: 'Tắt tiếng' }[state];
     els.toggle.innerHTML = ICONS[state];
     els.toggle.setAttribute('aria-label', label + ' nhạc nền');
@@ -212,14 +218,37 @@
 
   // Trình duyệt chỉ cho autoplay khi bị mute: phát muted trước, rồi tự bật tiếng
   // ở lần tương tác đầu tiên của người dùng trên trang.
+  // Mở trang là phát có tiếng luôn. Nếu trình duyệt chặn (người xem chưa chạm
+  // vào trang) thì phát tắt tiếng, hiện gợi ý, và bật tiếng ở lần chạm đầu tiên.
+  function startWithSound(e) {
+    var player = e.target;
+    musicMuted = false;
+    player.unMute();
+    player.setVolume(100);
+    player.playVideo();
+    setTimeout(function () {
+      if (musicMuted) return;
+      var state = player.getPlayerState();
+      if (state === YT.PlayerState.PLAYING || state === YT.PlayerState.BUFFERING) {
+        setMusicButtonIcon(false, false);
+        return;
+      }
+      musicMuted = true;
+      player.mute();
+      player.playVideo();
+      setMusicButtonIcon(true, false);
+      els.hint.classList.add('show');
+    }, 2500);
+  }
+
   window.onYouTubeIframeAPIReady = function () {
-    var vars = { autoplay: 1, mute: 1, controls: 0, playsinline: 1, start: TRACKS[current].start };
+    var vars = { autoplay: 1, controls: 0, playsinline: 1, start: TRACKS[current].start };
     if (TRACKS[current].end) vars.end = TRACKS[current].end;
     ytPlayer = new YT.Player('yt-audio-player', {
       videoId: TRACKS[current].id,
       playerVars: vars,
       events: {
-        onReady: function (e) { e.target.playVideo(); },
+        onReady: startWithSound,
         // Video không cho nhúng / bị xoá / lỗi mạng: bỏ qua, chuyển sang bài kế
         // thay vì để thẻ nhạc im lặng mà vẫn hiện biểu tượng đang phát.
         onError: function () {
@@ -262,6 +291,7 @@
     if (ytPlayer) {
       document.removeEventListener('click', unmuteOnFirstInteraction);
       document.removeEventListener('touchstart', unmuteOnFirstInteraction);
+      document.removeEventListener('keydown', unmuteOnFirstInteraction);
     }
   }
 
@@ -270,6 +300,7 @@
     buildUi();
     document.addEventListener('click', unmuteOnFirstInteraction);
     document.addEventListener('touchstart', unmuteOnFirstInteraction);
+    document.addEventListener('keydown', unmuteOnFirstInteraction);
     var s = document.createElement('script');
     s.src = 'https://www.youtube.com/iframe_api';
     document.head.appendChild(s);
