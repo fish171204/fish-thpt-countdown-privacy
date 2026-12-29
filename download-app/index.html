@@ -183,6 +183,50 @@
       white-space: nowrap;
     }
 
+    /* ===== Đếm ngược: thanh mỏng cố định ở đầu trang ===== */
+    .cdx-bar {
+      position: fixed;
+      top: 0; left: 0; right: 0;
+      z-index: 5;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-wrap: wrap;
+      gap: 2px 10px;
+      padding: 8px 16px;
+      font-size: 13px;
+      color: var(--text);
+      font-variant-numeric: tabular-nums;
+      background: rgba(15, 10, 35, 0.72);
+      border-bottom: 1px solid var(--border);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+    }
+    .cdx-bar b { color: var(--white); }
+    .cdx-bar .hl { color: var(--accent); font-weight: 700; }
+    body.cdx-has-bar .page { padding-top: 64px; }
+
+    @media (max-width: 520px) {
+      .cdx-bar { font-size: 12px; padding: 7px 12px; }
+      body.cdx-has-bar .page { padding-top: 76px; }
+    }
+
+    @media (max-height: 760px) {
+      .app-icon { width: 72px; height: 72px; margin-bottom: 12px; }
+      .sub { margin-bottom: 14px; }
+    }
+
+    /* Màn hình thấp: cho cuộn thay vì tràn mất phần đầu; chừa chỗ cho thẻ nhạc ở đáy. */
+    .page {
+      overflow-y: auto;
+      justify-content: center;
+      justify-content: safe center;
+    }
+
+    @media (max-width: 640px) {
+      .page { padding-bottom: 96px; }
+    }
+
     footer {
       position: relative;
       z-index: 1;
@@ -225,6 +269,7 @@
     <h1>Đếm Ngược Ngày Thi<br>THPT & ĐGNL<span class="line2">Đồng hành cùng các sĩ tử Việt Nam 🥰</span></h1>
     <p class="sub">Theo dõi ngày thi chính xác từng ngày, giờ, phút đến kỳ thi.</p>
 
+
     <div class="badges">
       <a class="badge-link appstore"
         href="https://apps.apple.com/us/app/%C4%91%E1%BA%BFm-ng%C6%B0%E1%BB%A3c-thi-thptqg-%C4%91gnl/id6785853312"
@@ -251,104 +296,42 @@
     © 2026 Là Lá Labs · <a href="../">Chính sách bảo mật</a>
   </footer>
 
-  <div id="yt-audio-player" style="position:fixed;bottom:0;right:0;width:2px;height:2px;opacity:0;pointer-events:none;"></div>
-
-  <div id="music-player-card" style="position:fixed;bottom:20px;right:20px;z-index:9999;display:flex;align-items:center;gap:12px;background:var(--glass);border:1px solid var(--border);border-radius:16px;padding:8px 14px 8px 8px;box-shadow:0 8px 24px rgba(0,0,0,0.35);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);max-width:260px;">
-    <div id="music-disc" style="width:38px;height:38px;border-radius:50%;background:linear-gradient(135deg, var(--accent2), var(--accent));display:flex;align-items:center;justify-content:center;flex-shrink:0;font-size:16px;">🎵</div>
-    <div style="min-width:0;flex:1;">
-      <div style="font-size:13px;font-weight:600;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">Nụ Cười 18 20</div>
-      <div style="font-size:11px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">Doãn Hiếu</div>
-    </div>
-    <button id="music-toggle-btn" onclick="toggleMusic()" aria-label="Bật/tắt nhạc nền"
-      style="flex-shrink:0;width:34px;height:34px;border-radius:50%;border:none;background:var(--accent2);color:#fff;font-size:15px;cursor:pointer;display:flex;align-items:center;justify-content:center;">🔈</button>
-  </div>
-
-  <style>
-    #music-disc.spinning { animation: music-disc-spin 4s linear infinite; }
-    @keyframes music-disc-spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
-  </style>
-
-  <script src="https://www.youtube.com/iframe_api"></script>
   <script>
-    let ytPlayer;
-    let musicMuted = true;
+    // Ngày thi tốt nghiệp THPT 2027: 11/06/2027, bắt đầu 7:00 sáng (giờ Việt Nam).
+    // Số ngày tự tính theo đồng hồ của người xem, không tải từ trang khác.
+    (function () {
+      var EXAM = new Date('2027-06-11T07:00:00+07:00').getTime();
+      var DATE_TXT = '11/06/2027';
+      var NAME = 'Kỳ thi tốt nghiệp THPT 2027';
+      var bar = document.createElement('div');
+      bar.className = 'cdx-bar';
+      bar.setAttribute('role', 'timer');
+      bar.setAttribute('aria-label', 'Đếm ngược tới ' + NAME);
+      bar.innerHTML =
+        '<span>⏳ ' + NAME + ' · <b>' + DATE_TXT + '</b></span>' +
+        '<span>còn <span class="hl"><span data-cd="d">--</span> ngày</span> <span data-cd="clock">--:--:--</span></span>';
+      document.body.classList.add('cdx-has-bar');
+      document.body.appendChild(bar);
 
-    const MUSIC_START_SECONDS = 17;
-
-    // Trình duyệt chỉ cho autoplay khi bị mute — phát muted trước, rồi tự bật
-    // tiếng ở lần tương tác đầu tiên của người dùng trên trang.
-    function onYouTubeIframeAPIReady() {
-      ytPlayer = new YT.Player('yt-audio-player', {
-        videoId: '9EwqXZtviTM',
-        playerVars: {
-          autoplay: 1,
-          mute: 1,
-          controls: 0,
-          start: MUSIC_START_SECONDS,
-          playsinline: 1,
-        },
-        events: {
-          onReady: (e) => e.target.playVideo(),
-          onStateChange: (e) => {
-            const disc = document.getElementById('music-disc');
-            if (disc) disc.classList.toggle('spinning', e.data === YT.PlayerState.PLAYING);
-
-            // Bỏ loop/playlist mặc định của YouTube vì nó luôn lặp lại từ
-            // giây 0 — tự bắt sự kiện kết thúc để quay về đúng mốc 19s.
-            if (e.data === YT.PlayerState.ENDED) {
-              ytPlayer.seekTo(MUSIC_START_SECONDS, true);
-              ytPlayer.playVideo();
-            } else if (e.data !== YT.PlayerState.PLAYING) {
-              // Bị tạm dừng ngoài ý muốn (khóa máy, đổi tab...) — nút hiện
-              // biểu tượng "phát lại" để người dùng bấm phát tiếp dễ dàng.
-              setMusicButtonIcon(true, /* showPlayIcon */ true);
-            }
-          },
-        },
-      });
-    }
-
-    function setMusicButtonIcon(muted, showPlayIcon = false) {
-      const btn = document.getElementById('music-toggle-btn');
-      if (!btn) return;
-      btn.textContent = showPlayIcon ? '▶️' : (muted ? '🔈' : '🔊');
-    }
-
-    function toggleMusic() {
-      if (!ytPlayer || !ytPlayer.getPlayerState) return;
-      const isActuallyPlaying = ytPlayer.getPlayerState() === YT.PlayerState.PLAYING;
-
-      if (!isActuallyPlaying) {
-        // Luôn ưu tiên phát lại trước, bất kể trạng thái mute trước đó.
-        ytPlayer.unMute();
-        ytPlayer.setVolume(100);
-        ytPlayer.playVideo();
-        musicMuted = false;
-        setMusicButtonIcon(false);
-        return;
+      var pad = function (n) { return n < 10 ? '0' + n : String(n); };
+      var nodes = document.querySelectorAll('[data-cd]');
+      function tick() {
+        var left = EXAM - Date.now();
+        var days, clock;
+        if (left <= 0) {
+          days = '0'; clock = 'Kỳ thi đã diễn ra';
+        } else {
+          var s = Math.floor(left / 1000);
+          days = String(Math.floor(s / 86400));
+          clock = pad(Math.floor(s % 86400 / 3600)) + ':' + pad(Math.floor(s % 3600 / 60)) + ':' + pad(s % 60);
+        }
+        nodes.forEach(function (n) { n.textContent = n.dataset.cd === 'd' ? days : clock; });
       }
-
-      if (musicMuted) {
-        ytPlayer.unMute();
-        ytPlayer.setVolume(100);
-      } else {
-        ytPlayer.mute();
-      }
-      musicMuted = !musicMuted;
-      setMusicButtonIcon(musicMuted);
-    }
-
-    function unmuteOnFirstInteraction() {
-      if (ytPlayer && musicMuted && ytPlayer.unMute) {
-        ytPlayer.unMute();
-        ytPlayer.setVolume(100);
-        musicMuted = false;
-        setMusicButtonIcon(false);
-      }
-    }
-    document.addEventListener('click', unmuteOnFirstInteraction, { once: true });
-    document.addEventListener('touchstart', unmuteOnFirstInteraction, { once: true });
+      tick();
+      setInterval(tick, 1000);
+    })();
   </script>
+  <script src="../music-player.js"></script>
 
 </body>
 
